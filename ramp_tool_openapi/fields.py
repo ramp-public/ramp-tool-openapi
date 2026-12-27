@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 from .models import (
@@ -93,12 +94,34 @@ def operation_fields(
             ),
         )
 
-    return _ensure_unique_argument_names(
-        (
-            *parameter_fields,
-            *body_fields,
+    # Paths identify the resource being acted on. A same-named payload
+    # field can identify a different resource (e.g. a bill association).
+    path_names = {
+        field.argument_name for field in parameter_fields if field.location == "path"
+    }
+    collisions = path_names.intersection(field.argument_name for field in body_fields)
+    if collisions:
+        # Reserve even later properties and normalized headers before choosing
+        # aliases. Sorting makes overlapping suffixes independent of field order.
+        reserved = {field.argument_name for field in (*parameter_fields, *body_fields)}
+        aliases: dict[str, str] = {}
+        for name in sorted(collisions):
+            base = f"{body_location}_{name}"
+            candidate = base
+            suffix = 2
+            while candidate in reserved:
+                candidate = f"{base}_{suffix}"
+                suffix += 1
+            reserved.add(candidate)
+            aliases[name] = candidate
+        body_fields = tuple(
+            replace(field, argument_name=aliases[field.argument_name])
+            if field.argument_name in aliases
+            else field
+            for field in body_fields
         )
-    )
+
+    return _ensure_unique_argument_names((*parameter_fields, *body_fields))
 
 
 def _ensure_unique_argument_names(

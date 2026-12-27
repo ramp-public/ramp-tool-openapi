@@ -61,6 +61,29 @@ OpenAPI specification
     -> consumer-specific tool model
 ```
 
+### When a path and payload share a name
+
+Use `ParsedField.argument_name` for caller inputs and `ParsedField.name` for the
+wire name. For example, `POST /developer/v1/bills/{bill_id}/associations` takes
+two different bill IDs. The path keeps `bill_id` and the JSON field becomes
+`body_bill_id` in the caller's argument mapping.
+
+```python
+request = prepare_request(association, {
+    "bill_id": source_id,
+    "body_bill_id": related_id,
+    "label": "Insurance",
+    "reverse_label": "Rental",
+})
+assert request.json["bill_id"] == related_id
+```
+
+Only payload fields sharing a path argument get a prefix (`body_` for JSON,
+`form_` for multipart). If the prefixed name is occupied, the parser tries
+`_2`, `_3`, and so on, reserving all original argument names first. Other
+collisions still raise `ValueError`. Use the returned fields to discover aliases
+when a specification changes.
+
 ### Stable operation identity
 
 `ParsedOperation.operation_key` combines the normalized HTTP method and path:
